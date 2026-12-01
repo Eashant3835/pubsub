@@ -7,6 +7,12 @@ from broker.log import read_entry, load_positions, POSITIONS_PATH
 import os
 import json
 
+MAX_FRAME = 1_048_576 
+
+async def send_error(writer, reason):
+    writer.write(encode_message({"type": "Error", "reason": reason}))
+    await writer.drain()
+
 class Broker:
     def __init__(self, manager):
         self.manager = manager
@@ -18,49 +24,74 @@ class Broker:
             while True:
                 try:
                     length = await read_length(reader)
+                    if length > MAX_FRAME:
+                        await send_error(writer, "Exceeded length limit")
+                        break
                     data = await read_message(reader,length)
                 except asyncio.IncompleteReadError:
                     print("Disconnected")
                     break
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    await send_error(writer, "invalid body")
+                    continue
 
-                topic = data["topic"]
                 try:
+                    topic = data["topic"]
                     pattern = r"[a-zA-Z0-9_-]+"
                     if not re.fullmatch(pattern, topic):
                         raise ValueError()
                 except ValueError:
-                    print("Please only use number, letters or '-' and '_' for topic names.")
-                    break
-                
-                print(f"Recieved: {data}")
+                    await send_error(writer, "Invalid topic")
+                    continue
+                except KeyError as e:
+                    await send_error(writer, f"missing field: {e}")
+                    continue
+                except TypeError:
+                    await send_error(writer, "Invalid format")
+                    continue
+                print(f"Received: {data}")
 
-                if data["type"] == "publish":
-                    await manager.publish(topic, data["payload"])
-                    ack = {"type": "PublishAck", "topic": topic, "id": data["id"]}
-                    writer.write(encode_message(ack))
-                    await writer.drain()
-
-                elif data["type"] == "fetch":
-                    consumer_id = data["consumer_id"]
-                    last = self.positions.get((consumer_id,topic),-1)
-                    offset = last + 1
-                    path = os.path.join("logs", topic + ".log")
-                    body = read_entry(path, indexes.get(topic, []), offset)
-                    if body is None:
-                        reply = {"type": "NothingYet", "topic": topic}
-                        writer.write(encode_message(reply))
+                try:
+                    if data["type"] == "publish":
+                        published_id = data["id"]
+                        payload = data["payload"]
+                        await manager.publish(topic, payload)
+                        ack = {"type": "PublishAck", "topic": topic, "id": published_id}
+                        writer.write(encode_message(ack))
                         await writer.drain()
+
+                    elif data["type"] == "fetch":
+                        consumer_id = data["consumer_id"]
+                        last = self.positions.get((consumer_id,topic),-1)
+                        offset = last + 1
+                        path = os.path.join("logs", topic + ".log")
+                        body = read_entry(path, indexes.get(topic, []), offset)
+                        if body is None:
+                            reply = {"type": "NothingYet", "topic": topic}
+                            writer.write(encode_message(reply))
+                            await writer.drain()
+                        else:
+                            reply = {"type": "FetchReply", "topic": topic, "offset": offset, "payload": json.loads(body)}
+                            writer.write(encode_message(reply))
+                            await writer.drain()
+
+                    elif data["type"] == "commit":
+                        consumer_id = data["consumer_id"]
+                        offset = data["offset"]
+                        if not isinstance(consumer_id, str) or not isinstance(offset, int) or isinstance(offset, bool) or offset < 0:
+                            await send_error(writer, "Invalid type")
+                            continue
+                        store_position(consumer_id, topic, offset)
+                        self.positions[(consumer_id, topic)] = offset 
+                    
                     else:
-                        reply = {"type": "FetchReply", "topic": topic, "offset": offset, "payload": json.loads(body)}
-                        writer.write(encode_message(reply))
-                        await writer.drain()
-
-                elif data["type"] == "commit":
-                    store_position(data["consumer_id"], topic, data["offset"])
-                    self.positions[(data["consumer_id"], topic)] = data["offset"] 
-                
-                else:
-                    print("Data type error")
+                        await send_error(writer, "Data type error")
+                except KeyError as e:
+                    await send_error(writer, f"missing field: {e}")
+                    continue
+                except TypeError:
+                    await send_error(writer, "Invalid format")
+                    continue
         finally:
             writer.close()  
 

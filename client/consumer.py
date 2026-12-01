@@ -14,7 +14,7 @@ class Consumer:
         self.writer.write(encoded_message)
         await self.writer.drain()
 
-    async def recieve(self):
+    async def receive(self):
         length = await read_length(self.reader)
         data = await read_message(self.reader,length)
         return(data)
@@ -23,7 +23,7 @@ class Consumer:
         message = {"type": "fetch", "topic": topic, "consumer_id": consumer_id}
         self.writer.write(encode_message(message))
         await self.writer.drain()
-        return await self.recieve()
+        return await self.receive()
 
     async def commit(self, topic, consumer_id, offset):
         message = {"type": "commit", "topic": topic, "consumer_id": consumer_id, "offset": offset}

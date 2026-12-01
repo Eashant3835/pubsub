@@ -6,21 +6,21 @@ async def consumer_test():
     consumer = Consumer()
     await consumer.connect()
     await consumer.subscribe("test-topic")
-    message = await consumer.recieve()
+    message = await consumer.receive()
     print(message)
 
 async def consumer_test2():
     consumer2 = Consumer()
     await consumer2.connect()
     await consumer2.subscribe("test-topic2")
-    message = await consumer2.recieve()
+    message = await consumer2.receive()
     print(message)
 
 async def consumer_test3():
     consumer3 = Consumer()
     await consumer3.connect()
     await consumer3.subscribe("test-topic")
-    message = await consumer3.recieve()
+    message = await consumer3.receive()
     print(message)
 
 async def producer_test():

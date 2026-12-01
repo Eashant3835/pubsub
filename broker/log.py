@@ -99,7 +99,7 @@ def recover(path):
         return position, starts
 
 def load_indexes(logs_dir):
-    os.makedirs("logs", exist_ok=True)
+    os.makedirs(logs_dir, exist_ok=True)
     for filename in os.listdir(logs_dir):
         if not filename.endswith(".log"):
             continue

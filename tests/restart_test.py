@@ -5,7 +5,6 @@ from broker.server import Broker
 import asyncio
 from client.producer import Producer
 from client.consumer import Consumer
-import traceback
 
 topic = "wow"
 path = os.path.join("logs", topic + ".log")
@@ -50,5 +49,6 @@ async def main():
 
 try:
     asyncio.run(main())
-except BaseException:
-    traceback.print_exc()
+finally:
+    if os.path.exists(path):
+        os.remove(path)
