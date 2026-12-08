@@ -5,4 +5,5 @@ class TopicManager:
 
     async def publish(self, topic, payload):
         encoded_message = encode_message(payload)
-        store_message(topic,encoded_message)
+        offset = store_message(topic,encoded_message)
+        return offset

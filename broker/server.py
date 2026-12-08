@@ -6,8 +6,12 @@ import re
 from broker.log import read_entry, load_positions, POSITIONS_PATH
 import os
 import json
+import time
 
-MAX_FRAME = 1_048_576 
+MAX_FRAME = 1_048_576
+DEDUPE_EXPIRY = 120
+MIN_ID_LEN = 4
+MAX_ID_LEN = 36
 
 async def send_error(writer, reason):
     writer.write(encode_message({"type": "Error", "reason": reason}))
@@ -16,7 +20,8 @@ async def send_error(writer, reason):
 class Broker:
     def __init__(self, manager):
         self.manager = manager
-        self.positions = {} 
+        self.positions = {}
+        self.seen = {}
 
     async def handle_client(self,reader,writer):
         manager = self.manager
@@ -55,10 +60,21 @@ class Broker:
                     if data["type"] == "publish":
                         published_id = data["id"]
                         payload = data["payload"]
-                        await manager.publish(topic, payload)
-                        ack = {"type": "PublishAck", "topic": topic, "id": published_id}
-                        writer.write(encode_message(ack))
-                        await writer.drain()
+                        if not isinstance(published_id, str) or not MIN_ID_LEN <= len(published_id) <= MAX_ID_LEN:
+                            await send_error(writer, "Invalid ID")
+                            continue
+                        key = (topic, published_id)
+                        entry = self.seen.get(key)
+                        if entry is not None and time.monotonic() - entry[1] < DEDUPE_EXPIRY:
+                            ack = {"type": "PublishAck", "topic": topic, "id": published_id}
+                            writer.write(encode_message(ack))
+                            await writer.drain()
+                        else:
+                            stored_offset = await manager.publish(topic, payload)
+                            self.seen[key] = (stored_offset, time.monotonic())
+                            ack = {"type": "PublishAck", "topic": topic, "id": published_id}
+                            writer.write(encode_message(ack))
+                            await writer.drain()
 
                     elif data["type"] == "fetch":
                         consumer_id = data["consumer_id"]
