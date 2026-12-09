@@ -5,7 +5,7 @@ from broker.log import load_indexes, POSITIONS_PATH
 from client.producer import Producer
 
 topic = "acktest"
-sent_id = "abc"
+sent_id = "abc4"
 path = os.path.join("logs", topic + ".log")
 if os.path.exists(path):
     os.remove(path)
