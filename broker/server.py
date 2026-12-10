@@ -42,7 +42,7 @@ class Broker:
 
                 try:
                     topic = data["topic"]
-                    pattern = r"[a-zA-Z0-9_-]+"
+                    pattern = r"[a-z0-9_-]{1,64}"
                     if not re.fullmatch(pattern, topic):
                         raise ValueError()
                 except ValueError:
