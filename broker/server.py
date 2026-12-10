@@ -78,6 +78,8 @@ class Broker:
 
                     elif data["type"] == "fetch":
                         consumer_id = data["consumer_id"]
+                        if not isinstance(consumer_id, str):
+                            send_error(writer, "Invalid consumer id")
                         last = self.positions.get((consumer_id,topic),-1)
                         offset = last + 1
                         path = os.path.join("logs", topic + ".log")

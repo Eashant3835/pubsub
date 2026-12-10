@@ -18,7 +18,6 @@ async def main():
     async with server:
         reader, writer = await asyncio.open_connection('127.0.0.1', port)
 
-        # each of these should come back as an Error:
         assert (await ask(reader, writer, {"topic": "errtest"}))["type"] == "Error"                    
         assert (await ask(reader, writer, {"type": "fetch"}))["type"] == "Error"                       
         assert (await ask(reader, writer, {"topic": "errtest", "type": "bogus"}))["type"] == "Error"   
